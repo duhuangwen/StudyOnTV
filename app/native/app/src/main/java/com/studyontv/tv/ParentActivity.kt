@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -34,6 +35,8 @@ class ParentActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 配对页/修改密码页可能停留很久（家长用手机扫码），不能因为电视闲置就变暗、息屏或进屏保
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         DeviceRuntime.ensure(this)
         initialSetup = !AdminAuth.configured(this)
         if (!initialSetup && AdminAuth.recentlyVerified()) { verified = true; connection() }
