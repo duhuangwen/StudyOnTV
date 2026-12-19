@@ -2,6 +2,9 @@ name: 构建调试 APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/screensaver-gate-black
 
 permissions:
   contents: read
