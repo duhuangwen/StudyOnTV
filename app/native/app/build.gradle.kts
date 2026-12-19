@@ -27,6 +27,10 @@ android {
         val localOnly = (project.findProperty("localOnly")?.toString()?.toBoolean() == true) ||
             (System.getenv("LOCAL_ONLY")?.equals("true", ignoreCase = true) == true)
         buildConfigField("boolean", "LOCAL_ONLY", localOnly.toString())
+        // fork 构建可传 -PdisableUpdates=true 冻结应用内在线更新，避免被上游新版本覆盖；默认不影响上游构建。
+        val disableUpdates = (project.findProperty("disableUpdates")?.toString()?.toBoolean() == true) ||
+            (System.getenv("DISABLE_UPDATES")?.equals("true", ignoreCase = true) == true)
+        buildConfigField("boolean", "DISABLE_UPDATES", disableUpdates.toString())
         // 崩溃上报的默认地址/令牌：从 local.properties 或环境变量注入（都不入库），
         // 留空表示不内置——设备只在本机保留日志，家长可在面板里自己填。
         val crashEndpoint = if (localOnly) "" else (localProps.getProperty("CRASH_ENDPOINT") ?: System.getenv("CRASH_ENDPOINT") ?: "")

@@ -41,6 +41,9 @@ object ReleaseApkFetcher {
     )
 
     fun fetchLatestMeta(flavor: TvProvisioner.TargetFlavor): ReleaseMeta {
+        if (BuildConfig.DISABLE_UPDATES) {
+            throw IOException("当前构建已禁用在线获取安装包，请选择本地安装包")
+        }
         val errors = ArrayList<String>()
         try {
             fetchFromPgyer(flavor)?.let { return it }

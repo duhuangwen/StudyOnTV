@@ -48,6 +48,14 @@ class UpdaterTest {
         assertEquals(403, localOnlyRes?.first)
         assertTrue(localOnlyRes!!.second.contains("纯本地版本"))
 
+        val frozenRes = Updater.validateRemoteInstallPrecondition(
+            localOnly = false,
+            newerInfo = validInfo,
+            disableUpdates = true
+        )
+        assertEquals(403, frozenRes?.first)
+        assertTrue(frozenRes!!.second.contains("禁用在线更新"))
+
         val noUpdateRes = Updater.validateRemoteInstallPrecondition(localOnly = false, newerInfo = null)
         assertEquals(400, noUpdateRes?.first)
         assertTrue(noUpdateRes!!.second.contains("没有可安装的新版本"))
@@ -480,5 +488,24 @@ class UpdaterTest {
         assertEquals(listOf("蒲公英", "蒲公英备用", "GitHub Release"), defaultOrder.map { it.label })
         val httpIgnored = Updater.planCheckSources(customApi = "http://insecure.example/update.json", mirrors = emptyList())
         assertEquals(listOf("蒲公英", "蒲公英备用", "GitHub Release"), httpIgnored.map { it.label })
+    }
+
+    @Test
+    fun disableUpdatesFlagBlocksAllCheckSourcesAndStaleCache() {
+        val sources = Updater.planCheckSources(
+            customApi = "https://updates.myhome.example/update.json",
+            mirrors = listOf("https://ghproxy.example.com"),
+            disableUpdates = true
+        )
+        assertTrue(sources.isEmpty())
+
+        val stale = Updater.Info(
+            latest = "9.9.9",
+            current = "0.6.9",
+            force = true,
+            notes = "upstream",
+            url = "https://github.com/chadyi/StudyOnTV/releases/download/v9.9.9/a.apk"
+        )
+        assertNull(Updater.effectiveCachedInfo(stale, localOnly = false, disableUpdates = true))
     }
 }

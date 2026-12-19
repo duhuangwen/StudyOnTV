@@ -125,7 +125,7 @@ open class MainActivity : Activity() {
     }
 
     private fun pushUpdatePrompt(newer: Updater.Info) {
-        val autoDownload = Updater.resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(this), LocalOnlyGuard.enabled)
+        val autoDownload = Updater.resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(this), Updater.updatesDisabled)
         val ready = Updater.isApkReady(this, newer)
         if (!Updater.shouldPromptOnDevice(autoDownload, ready, newer.force)) return
         runOnUiThread {

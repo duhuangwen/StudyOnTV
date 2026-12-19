@@ -41,7 +41,7 @@ class UpdateActivity : Activity() {
         super.onCreate(savedInstanceState)
         UpdateDownload.attach(this)
         UpdateDownload.cancelInstallReadyNotification(this)
-        if (LocalOnlyGuard.enabled) {
+        if (LocalOnlyGuard.enabled || BuildConfig.DISABLE_UPDATES) {
             finish()
             return
         }

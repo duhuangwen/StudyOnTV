@@ -27,6 +27,10 @@ android {
         val localOnly = (project.findProperty("localOnly")?.toString()?.toBoolean() == true) ||
             (System.getenv("LOCAL_ONLY")?.equals("true", ignoreCase = true) == true)
         buildConfigField("boolean", "LOCAL_ONLY", localOnly.toString())
+        // 与受控端保持一致：fork 正式包可通过 -PdisableUpdates=true 关闭上游更新提示与在线拉包。
+        val disableUpdates = (project.findProperty("disableUpdates")?.toString()?.toBoolean() == true) ||
+            (System.getenv("DISABLE_UPDATES")?.equals("true", ignoreCase = true) == true)
+        buildConfigField("boolean", "DISABLE_UPDATES", disableUpdates.toString())
         val crashEndpoint = if (localOnly) "" else (localProps.getProperty("CRASH_ENDPOINT") ?: System.getenv("CRASH_ENDPOINT") ?: "")
         val crashToken = if (localOnly) "" else (localProps.getProperty("CRASH_TOKEN") ?: System.getenv("CRASH_TOKEN") ?: "")
         val debugReceiverUrl = if (localOnly) "" else (localProps.getProperty("DEBUG_RECEIVER_URL") ?: System.getenv("DEBUG_RECEIVER_URL") ?: "")

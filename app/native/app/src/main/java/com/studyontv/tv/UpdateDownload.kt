@@ -41,6 +41,15 @@ internal object UpdateDownload {
 
     /** 进程启动时调用：恢复上次未完成的在线安装状态，避免面板重启后直接回到 idle 或误报失败（#225）。 */
     fun restoreInstallState(ctx: Context, nowMs: Long = System.currentTimeMillis()) {
+        if (Updater.updatesDisabled) {
+            clearReadyApk(ctx)
+            Prefs.setUpdateInfo(ctx, "")
+            Prefs.setUpdateInstallError(ctx, "")
+            Prefs.setUpdateInProgress(ctx, false)
+            cancelInstallReadyNotification(ctx)
+            resetInstallState()
+            return
+        }
         val saved = InstallStateStore.load(ctx)
         val activeSession = if (saved?.state == "installing") InstallStateStore.hasActiveSession(ctx) else false
         val reconciled = saved?.let { InstallStateStore.reconcile(it, Updater.currentVersion(ctx), nowMs, activeSession) }
@@ -107,7 +116,7 @@ internal object UpdateDownload {
     }
 
     fun isApkReady(ctx: Context, info: Updater.Info?): Boolean {
-        if (LocalOnlyGuard.enabled || info == null) return false
+        if (Updater.updatesDisabled || info == null) return false
         val f = ApkInstaller.apkFile(ctx)
         val exists = f.exists() && f.isFile
         return checkApkReady(
@@ -172,7 +181,10 @@ internal object UpdateDownload {
 
     /** 家长在安装器卡住或确认页丢失时主动取消等待，安全放弃本次追踪会话并解锁重试（#232）。 */
     fun cancelPendingInstall(ctx: Context): Pair<Int, JSONObject> {
-        if (LocalOnlyGuard.enabled) return 403 to JSONObject().put("error", "纯本地版本不支持在线更新")
+        if (Updater.updatesDisabled) {
+            val error = if (LocalOnlyGuard.enabled) "纯本地版本不支持在线更新" else "当前构建已禁用在线更新"
+            return 403 to JSONObject().put("error", error)
+        }
         val appCtx = ctx.applicationContext ?: ctx
         val cur = currentInstallSnapshot()
         if (cur.state == "downloading") {
@@ -241,8 +253,13 @@ internal object UpdateDownload {
     }
 
     /** 校验是否允许发起远程在线更新；返回 null 表示通过，否则返回 (HTTP 状态码, 错误文案)。 */
-    fun validateRemoteInstallPrecondition(localOnly: Boolean, newerInfo: Updater.Info?): Pair<Int, String>? = when {
+    fun validateRemoteInstallPrecondition(
+        localOnly: Boolean,
+        newerInfo: Updater.Info?,
+        disableUpdates: Boolean = false
+    ): Pair<Int, String>? = when {
         localOnly -> 403 to "纯本地版本不支持在线更新"
+        disableUpdates -> 403 to "当前构建已禁用在线更新"
         newerInfo == null -> 400 to "当前没有可安装的新版本，请先检查更新"
         newerInfo.url.isBlank() -> 400 to "当前版本缺少下载地址，请先检查更新"
         else -> null
@@ -285,9 +302,10 @@ internal object UpdateDownload {
 
     /** 发现新版本且家长开启了后台自动预下载时，静默在后台下载并校验 APK 到本地缓存，完成后再通知界面弹提示。 */
     fun preDownloadIfNeeded(ctx: Context, info: Updater.Info?, forceRetry: Boolean = false) {
+        if (Updater.updatesDisabled) return
         val newer = Updater.newerThanCurrent(ctx, info)
-        val autoEnabled = resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(ctx), LocalOnlyGuard.enabled)
-        if (!shouldPreDownload(LocalOnlyGuard.enabled, autoEnabled, newer, isApkReady(ctx, newer))) {
+        val autoEnabled = resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(ctx), Updater.updatesDisabled)
+        if (!shouldPreDownload(Updater.updatesDisabled, autoEnabled, newer, isApkReady(ctx, newer))) {
             return
         }
         val targetInfo = newer!!
@@ -346,7 +364,7 @@ internal object UpdateDownload {
     /** Web 家长端一键触发设备在线更新：校验前置条件、防并发重入、复用下载校验并触发安装。 */
     fun startRemoteInstall(ctx: Context): Pair<Int, JSONObject> {
         val info = Updater.newerThanCurrent(ctx, Updater.cachedInfo(ctx))
-        validateRemoteInstallPrecondition(LocalOnlyGuard.enabled, info)?.let { (code, message) ->
+        validateRemoteInstallPrecondition(LocalOnlyGuard.enabled, info, BuildConfig.DISABLE_UPDATES)?.let { (code, message) ->
             return code to JSONObject().put("error", message)
         }
         val targetInfo = info!!

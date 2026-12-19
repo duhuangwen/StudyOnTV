@@ -28,7 +28,7 @@ object Pgyer {
     }
 
     fun info(context: Context, current: String, currentCode: Int, host: String = PRIMARY_HOST): Updater.Info? {
-        if (LocalOnlyGuard.enabled) return null
+        if (Updater.updatesDisabled) return null
         val checkUrl = "https://$host/apiv1/update/check"
         val form = listOf(
             "_api_key" to SDK_API_KEY,

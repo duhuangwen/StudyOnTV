@@ -65,6 +65,10 @@ object ParentUpdater {
             onResult(null, "仅本地版不支持在线更新")
             return
         }
+        if (BuildConfig.DISABLE_UPDATES) {
+            onResult(null, "当前构建已禁用在线更新")
+            return
+        }
         val app = context.applicationContext
         val prefs = sp(app)
         if (!forceRefresh && System.currentTimeMillis() - prefs.getLong(KEY_CHECKED_AT, 0L) < CACHE_MS) {

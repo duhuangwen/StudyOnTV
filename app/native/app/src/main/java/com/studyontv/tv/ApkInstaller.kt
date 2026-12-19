@@ -149,6 +149,10 @@ object ApkInstaller {
     /** 依次尝试直连和各个加速镜像，任一线路成功即返回；若蒲公英签名链接过期返回 HTML，自动刷新一次下载地址重试 */
     fun download(ctx: Context, url: String, sha256: String, onSource: (String) -> Unit, onProgress: (Int) -> Unit): File? {
         checkLocalOnlyBlocked()?.let { lastError = it; return null }
+        if (BuildConfig.DISABLE_UPDATES) {
+            lastError = "当前构建已禁用在线更新"
+            return null
+        }
         lastError = ""
         for ((name, candidate) in Updater.downloadCandidates(ctx, url)) {
             onSource(name)

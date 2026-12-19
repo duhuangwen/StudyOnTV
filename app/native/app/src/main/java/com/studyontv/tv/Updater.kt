@@ -15,6 +15,10 @@ object Updater {
     val DEFAULT_MIRRORS = emptyList<String>()
     private const val CACHE_MS = 6L * 60 * 60 * 1000
 
+    /** 仅本地隐私版和 fork 冻结构建关闭上游更新检查、预下载与安装；不影响其他在线功能。 */
+    internal val updatesDisabled: Boolean
+        get() = LocalOnlyGuard.enabled || BuildConfig.DISABLE_UPDATES
+
     data class Info(
         val latest: String,
         val current: String,
@@ -87,7 +91,7 @@ object Updater {
         buildDownloadCandidates(url, mirrors(ctx), BuildConfig.FLAVOR, cachedInfo(ctx)?.latest.orEmpty())
 
     fun check(ctx: Context, forceRefresh: Boolean = false, onResult: (Info?) -> Unit) {
-        if (LocalOnlyGuard.enabled) {
+        if (updatesDisabled) {
             onResult(null)
             return
         }
@@ -199,8 +203,11 @@ object Updater {
         UpdateDownload.onInstallPendingUserAction(nowMs, version)
     internal fun onInstallResult(success: Boolean, message: String = "", nowMs: Long = System.currentTimeMillis()) =
         UpdateDownload.onInstallResult(success, message, nowMs)
-    internal fun validateRemoteInstallPrecondition(localOnly: Boolean, newerInfo: Info?): Pair<Int, String>? =
-        UpdateDownload.validateRemoteInstallPrecondition(localOnly, newerInfo)
+    internal fun validateRemoteInstallPrecondition(
+        localOnly: Boolean,
+        newerInfo: Info?,
+        disableUpdates: Boolean = false
+    ): Pair<Int, String>? = UpdateDownload.validateRemoteInstallPrecondition(localOnly, newerInfo, disableUpdates)
     internal fun tryBeginInstall(
         version: String,
         nowMs: Long = System.currentTimeMillis(),
@@ -215,7 +222,7 @@ object Updater {
 
     /** 管理面板“立即检查”：后台执行，面板轮询 status()（不能加锁，否则会等正在进行的检查） */
     fun startCheck(ctx: Context) {
-        if (LocalOnlyGuard.enabled) return
+        if (updatesDisabled) return
         if (!checkingFlag.compareAndSet(false, true)) return
         Thread { try { checkNow(ctx) } finally { checkingFlag.set(false) } }.apply { isDaemon = true }.start()
     }
@@ -262,7 +269,7 @@ object Updater {
     }
 
     private fun fetchReleaseFromUrl(url: String, current: String, source: String): Info? {
-        if (LocalOnlyGuard.enabled) return null
+        if (updatesDisabled) return null
         val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 6000
@@ -285,8 +292,13 @@ object Updater {
     internal data class CheckSource(val label: String, val kind: String, val target: String)
 
     /** 构造更新检查来源顺序：家长显式配置的自定义源优先，失败或未配时按蒲公英 -> 备用 -> 镜像 -> GitHub 回退。 */
-    internal fun planCheckSources(customApi: String, mirrors: List<String>): List<CheckSource> {
+    internal fun planCheckSources(
+        customApi: String,
+        mirrors: List<String>,
+        disableUpdates: Boolean = false
+    ): List<CheckSource> {
         val out = ArrayList<CheckSource>()
+        if (disableUpdates) return out
         val cleanCustom = customApi.trim()
         if (cleanCustom.startsWith("https://")) {
             out.add(CheckSource("自定义源", "custom", cleanCustom))
@@ -305,12 +317,14 @@ object Updater {
     @Synchronized
     fun checkNow(ctx: Context): Pair<Info?, JSONArray> {
         val log = JSONArray()
-        if (LocalOnlyGuard.enabled) {
-            log.put(JSONObject().put("source", "LocalOnly").put("ok", false).put("ms", 0)
-                .put("message", "仅本地隐私版（EU Local-Only）已禁用在线更新"))
+        if (updatesDisabled) {
+            val localOnly = LocalOnlyGuard.enabled
+            val now = System.currentTimeMillis()
+            log.put(JSONObject().put("source", if (localOnly) "LocalOnly" else "Disabled").put("ok", false).put("ms", 0)
+                .put("message", if (localOnly) "仅本地隐私版（EU Local-Only）已禁用在线更新" else "当前构建已禁用在线更新"))
             Prefs.setUpdateInfo(ctx, "")
-            Prefs.setUpdateCheckedAt(ctx, System.currentTimeMillis())
-            Prefs.setUpdateLog(ctx, JSONObject().put("at", System.currentTimeMillis()).put("items", log).toString())
+            Prefs.setUpdateCheckedAt(ctx, now)
+            Prefs.setUpdateLog(ctx, JSONObject().put("at", now).put("items", log).toString())
             return null to log
         }
         UpdateDownload.cleanupObsoleteApk(ctx)
@@ -353,10 +367,14 @@ object Updater {
         .put("latest", info.latest).put("current", info.current).put("force", info.force)
         .put("notes", info.notes).put("url", info.url).put("sha256", info.sha256).put("source", info.source)
 
-    internal fun effectiveCachedInfo(cached: Info?, localOnly: Boolean): Info? = if (localOnly) null else cached
+    internal fun effectiveCachedInfo(
+        cached: Info?,
+        localOnly: Boolean,
+        disableUpdates: Boolean = false
+    ): Info? = if (localOnly || disableUpdates) null else cached
 
     fun cachedInfo(ctx: Context): Info? {
-        if (LocalOnlyGuard.enabled) return null
+        if (updatesDisabled) return null
         val raw = Prefs.updateInfo(ctx)
         if (raw.isEmpty()) return null
         return try {
@@ -419,7 +437,7 @@ object Updater {
 
     /** 管理面板用：当前状态 */
     fun status(ctx: Context): JSONObject {
-        val info = effectiveCachedInfo(cachedInfo(ctx), LocalOnlyGuard.enabled)
+        val info = effectiveCachedInfo(cachedInfo(ctx), LocalOnlyGuard.enabled, BuildConfig.DISABLE_UPDATES)
         val hasUpdate = newerThanCurrent(ctx, info) != null
         val snap = currentInstallSnapshot().let { cur ->
             // 当前版本已经追上快照里的目标版本（安装成功），或快照没有目标版本且已经无更新可装：
@@ -431,7 +449,7 @@ object Updater {
                 InstallSnapshot()
             } else cur
         }
-        val autoDownload = resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(ctx), LocalOnlyGuard.enabled)
+        val autoDownload = resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(ctx), updatesDisabled)
         val apkReady = hasUpdate && isApkReady(ctx, info)
         val downloadedVersion = if (apkReady) info?.latest.orEmpty() else ""
         val log = try { JSONObject(Prefs.updateLog(ctx)) } catch (_: Exception) { JSONObject() }
@@ -470,7 +488,7 @@ object Updater {
             Prefs.setUpdateMirrors(ctx, if (input.optBoolean("resetMirrors")) null else clean.joinToString("\n"))
         }
         if (input.has("autoDownload")) {
-            val effective = resolveAutoDownloadSetting(input.optBoolean("autoDownload", false), LocalOnlyGuard.enabled)
+            val effective = resolveAutoDownloadSetting(input.optBoolean("autoDownload", false), updatesDisabled)
             Prefs.setAutoDownloadUpdate(ctx, effective)
             if (effective) {
                 preDownloadIfNeeded(ctx, cachedInfo(ctx), forceRetry = true)

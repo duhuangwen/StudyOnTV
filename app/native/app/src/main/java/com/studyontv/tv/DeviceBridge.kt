@@ -219,7 +219,7 @@ class DeviceBridge(private val activity: Activity, private val connectionAllowed
     @JavascriptInterface
     fun updateInfo(): String {
         val info = Updater.newerThanCurrent(activity, Updater.cachedInfo(activity)) ?: return ""
-        val autoDownload = Updater.resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(activity), LocalOnlyGuard.enabled)
+        val autoDownload = Updater.resolveAutoDownloadSetting(Prefs.autoDownloadUpdate(activity), Updater.updatesDisabled)
         val ready = Updater.isApkReady(activity, info)
         if (!Updater.shouldPromptOnDevice(autoDownload, ready, info.force)) return ""
         return Updater.toJson(info)
