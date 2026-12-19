@@ -84,6 +84,8 @@ internal fun GateService.exempt(pkg: String, includeLauncher: Boolean = true): B
     if (SystemSettingsGuard.isSettings(this, pkg) || pkg in setOf("com.google.android.dialer", "com.android.dialer", "com.android.phone", "com.android.server.telecom", "com.android.emergency")) return true
     // 家长指定不计时的应用（屏保 / 网课）：不扣时长、不弹题，也不静音
     if (pkg in whitelistNow) return true
+    // 系统屏保自动豁免：屏保期间不是孩子在用电视，也不能在屏保上弹管控悬浮页
+    if (ScreensaverPackages.isScreensaver(this, pkg)) return true
     if (!includeLauncher) return false
     val launcher = launcherPackage()
     return pkg == launcher || Foreground.isLauncher(pkg)

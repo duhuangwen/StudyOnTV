@@ -107,7 +107,10 @@ internal fun GateService.checkForegroundImpl() {
     foregroundPackage = pkg
     ownActivityForeground = ownForeground
     monitoringNow = monitoring
-    val whitelistedNow = pkg != null && whitelistNow.contains(pkg)
+    // 系统屏保（Dream）不是孩子在用的应用：TCL 艺术屏保不在 Launcher 包里，必须按 screensaver_components 识别，
+    // 否则屏保会被计时、到点还会在屏保上弹 WebView 管控页（实测渲染成黑屏）。
+    val screensaverNow = ScreensaverPackages.isScreensaver(this, pkg)
+    val whitelistedNow = pkg != null && (whitelistNow.contains(pkg) || screensaverNow)
     // 记住孩子正在用的应用，解锁后用它「回到原画面」（issue #68 / #74）；
     // 门卫在屏上时不覆写，避免孩子按 Home 让底层切回桌面后冲掉原视频应用。
     if (!GateService.hasGate() && pkg != null && pkg != packageName && !exempt(pkg, false)) GateService.rememberActive(pkg)
@@ -188,7 +191,7 @@ internal fun GateService.checkForegroundImpl() {
     }
     // #162：无障碍按键过滤只在学习页真的要拦 Home / 任务键时打开，避免影响厂商系统音量条
     try { WatchAccessibilityService.setHomeFilter(LearningNavigation.shouldBlockHome()) } catch (_: Exception) { }
-    val snapshot = "reason=$gateReason free=$free awake=$awake screen=$screenOn inter=$interactive lock=$locked disp=$dispOn monitoring=$monitoring own=$ownForeground pkg=$pkg cls=${pkg?.let { Foreground.currentClass(it) }} active=$active gate=${GateService.hasGate()} overlay=$canOverlay mute=${MediaPause.active} failures=$gateFailures${if (floatingCoexist) " float=true" else ""}"
+    val snapshot = "reason=$gateReason free=$free awake=$awake screen=$screenOn inter=$interactive lock=$locked disp=$dispOn monitoring=$monitoring own=$ownForeground pkg=$pkg cls=${pkg?.let { Foreground.currentClass(it) }} dream=$screensaverNow active=$active gate=${GateService.hasGate()} overlay=$canOverlay mute=${MediaPause.active} failures=$gateFailures${if (floatingCoexist) " float=true" else ""}"
     if (snapshot != lastDiag) { lastDiag = snapshot; Diag.info("Gate", snapshot) }
     if (now - lastTelemetryCheckAt >= 1_800_000L) {
         lastTelemetryCheckAt = now

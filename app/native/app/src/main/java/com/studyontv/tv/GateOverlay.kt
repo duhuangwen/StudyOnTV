@@ -154,8 +154,11 @@ class GateOverlay(
         if (view.parent == null) host.addView(view, FrameLayout.LayoutParams(-1, -1))
         val needLoad = !reused || reason != currentReason
         currentReason = reason
+        // 管控页显示期间保持亮屏：否则电视静置进入屏保的瞬间，屏保会从下层启动，
+        // TCL 固件上这个悬浮 WebView 会被压成黑屏几秒甚至更久。MainActivity 已经设置了同样的 flag。
         val params = WindowManager.LayoutParams(-1, -1, windowType,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.OPAQUE)
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, PixelFormat.OPAQUE)
         params.gravity = Gravity.TOP or Gravity.START
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         params.title = "StudyOnTV gate"
